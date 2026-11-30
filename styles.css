@@ -768,3 +768,24 @@ label {
   gap: 8px;
   color: var(--ink);
 }
+
+.sync-card {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 14px;
+  background: var(--card, #fff);
+  border-radius: 16px;
+  box-shadow: var(--shadow, 0 8px 24px rgba(16, 24, 40, 0.08));
+}
+
+.sync-card h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.sync-line {
+  margin: 0 0 12px;
+  color: var(--muted, #667085);
+  font-size: 13px;
+}

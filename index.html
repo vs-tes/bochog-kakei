@@ -5,25 +5,44 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1e4d8c" />
     <script>
-      document.documentElement.dataset.theme = localStorage.getItem("bochog-theme") || "light";
+      (function () {
+        var host = location.hostname;
+        if (host === "vs-tes.github.io" || host.endsWith(".github.io")) {
+          location.replace("https://140.238.58.1/kakei/" + location.hash);
+        }
+      })();
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem("bochog-theme") || "light";
+      } catch (e) {}
     </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Kakei" />
     <title>Bochog Kakei</title>
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" href="./icons/icon-192.png" type="image/png" sizes="192x192" />
-    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="167x167" href="icons/icon-167.png" />
+    <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152.png" />
+    <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="icon" href="icons/icon-32.png" type="image/png" sizes="32x32" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=21" />
+    <link rel="stylesheet" href="styles.css?v=22" />
   </head>
   <body>
-    <div id="app"><p style="padding:24px;color:#667085">Opening…</p></div>
-    <script type="module" src="./app.js?v=21"></script>
+    <div id="app"><p style="padding:24px;color:#667085">Opening Kakei…</p></div>
+    <script type="module" src="app.js?v=22"></script>
+    <script>
+      setTimeout(function () {
+        if (document.documentElement.dataset.booted === "1") return;
+        var app = document.getElementById("app");
+        if (!app) return;
+        app.innerHTML =
+          '<section class="hero"><h1>Kakei did not finish opening</h1><p class="hint">Reload this page. A home-screen icon keeps its own data, so sign in on that screen after it opens.</p><button class="primary" type="button" onclick="location.reload()">Reload</button></section>';
+      }, 12000);
+    </script>
   </body>
 </html>

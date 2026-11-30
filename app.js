@@ -26,6 +26,19 @@ import {
   clampDay,
   normalizeDebit,
 } from "./debits.js";
+import {
+  changePassword,
+  clearSyncSession,
+  isSyncEnabled,
+  loadSyncConfig,
+  login,
+  normalizeStoredConfig,
+  rememberDelete,
+  runKakeiSync,
+} from "./cloud-sync.js";
+
+document.documentElement.dataset.booted = "1";
+normalizeStoredConfig();
 const app = document.getElementById("app");
 const TX_TYPES = [
   { id: "payment", label: "Payment", sign: "−" },
@@ -73,6 +86,7 @@ const ui = {
 
 let settings = { ...DEFAULT_SETTINGS };
 let cache = { assets: [], txs: [] };
+let syncMessage = "";
 
 function uid() {
   return crypto.randomUUID();
@@ -655,6 +669,104 @@ function shell(active, html) {
   return `${appHeader()}${html}${tabbar(active)}`;
 }
 
+function syncPanel({ compact = false } = {}) {
+  const cfg = loadSyncConfig();
+  const signedIn = isSyncEnabled();
+  const note =
+    "This screen keeps its own copy. A home-screen icon does not share Safari’s login, so sign in on the icon itself. Use the Oracle address, not GitHub Pages.";
+  if (signedIn) {
+    const line =
+      syncMessage ||
+      (cfg.lastSyncAt ? `Last sync ${cfg.lastSyncAt.slice(0, 16).replace("T", " ")} UTC` : "Signed in");
+    if (compact) {
+      return `<p class="sync-line" data-sync-status>Signed in as ${escapeHtml(cfg.username || "household")}. ${escapeHtml(line)}</p>`;
+    }
+    return `<section class="sync-card">
+      <h2>Household sync</h2>
+      <p class="hint">Signed in as ${escapeHtml(cfg.username || "")}. ${escapeHtml(note)}</p>
+      <p class="hint" data-sync-status>${escapeHtml(line)}</p>
+      <div class="footer-links">
+        <button class="primary" type="button" data-sync-now>Sync now</button>
+        <button class="ghost" type="button" data-sync-out>Sign out</button>
+      </div>
+      <form data-sync-password-form>
+        <h3 class="fold-subhead">Change password</h3>
+        <label>Current password
+          <input data-sync-current type="password" autocomplete="current-password" />
+        </label>
+        <label>New password
+          <input data-sync-next type="password" autocomplete="new-password" />
+        </label>
+        <button class="ghost" type="submit">Save new password</button>
+      </form>
+    </section>`;
+  }
+  return `<form class="sync-card" data-sync-form>
+    <h2>Sign in to load your data</h2>
+    <p class="hint">${escapeHtml(note)}</p>
+    <label>Username
+      <input data-sync-user name="username" autocomplete="username" value="${escapeAttr(cfg.username || "bochog")}" />
+    </label>
+    <label>Password
+      <input data-sync-pass name="password" type="password" autocomplete="current-password" />
+    </label>
+    <p class="hint" data-sync-status>${escapeHtml(syncMessage)}</p>
+    <button class="primary" type="submit">Sign in</button>
+  </form>`;
+}
+
+let syncing = false;
+
+async function finishSync() {
+  if (syncing) return;
+  syncing = true;
+  syncMessage = "Loading your data…";
+  try {
+    await route();
+    await runKakeiSync({
+      onRecords: async () => {
+        syncMessage = "Accounts loaded.";
+        await reload();
+        await route();
+      },
+    });
+    syncMessage = "Synced.";
+    await reload();
+    await route();
+  } catch (err) {
+    syncMessage = err.message || String(err);
+    try {
+      await reload();
+    } catch {
+      /* the status line still explains the failure */
+    }
+    await route();
+  } finally {
+    syncing = false;
+  }
+}
+
+async function signIn(form) {
+  const username = form.querySelector("[data-sync-user]")?.value.trim() || "";
+  const password = form.querySelector("[data-sync-pass]")?.value || "";
+  if (!username || !password) {
+    syncMessage = "Enter the household username and password.";
+    await route();
+    return;
+  }
+  const status = form.querySelector("[data-sync-status]");
+  if (status) status.textContent = "Signing in…";
+  try {
+    await login(username, password);
+  } catch (err) {
+    syncMessage = err.message || String(err);
+    await route();
+    return;
+  }
+  await reload();
+  await finishSync();
+}
+
 async function renderAccounts() {
   const now = moneyNow();
   app.innerHTML = shell(
@@ -672,6 +784,7 @@ async function renderAccounts() {
         </div>
       </div>
     </section>
+    ${syncPanel({ compact: true })}
     ${
       cache.assets.length
         ? `${(() => {
@@ -681,7 +794,7 @@ async function renderAccounts() {
           })()}`
         : `<div class="empty">
             <h2>Start with balances</h2>
-            <p>Add cash and bank accounts in Settings, then add credit cards, bills, travel, healthcare, and schooling funds.</p>
+            <p>${isSyncEnabled() ? "Add cash and bank accounts in Settings, then add credit cards, bills, travel, healthcare, and schooling funds." : "Sign in above to download the accounts saved for this household."}</p>
             <button class="primary" data-go="#/settings">Open Settings</button>
           </div>`
     }
@@ -1090,10 +1203,11 @@ async function renderSettings() {
     `
     <header class="top">
       <div>
-        <p class="eyebrow">This device · share via backup</p>
+        <p class="eyebrow">${isSyncEnabled() ? "Signed in on this device" : "Sign in to load the household books"}</p>
         <h1>Settings</h1>
       </div>
     </header>
+    ${syncPanel({ compact: false })}
     ${collapseControls(settingKeys)}
     ${fold(
       "settings:appearance",
@@ -1462,6 +1576,18 @@ async function route() {
 }
 
 app.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-sync-now]")) {
+    e.preventDefault();
+    await finishSync();
+    return;
+  }
+  if (e.target.closest("[data-sync-out]")) {
+    e.preventDefault();
+    clearSyncSession();
+    syncMessage = "Signed out on this device.";
+    await route();
+    return;
+  }
   const move = e.target.closest("[data-move]");
   if (move) {
     e.preventDefault();
@@ -1590,6 +1716,7 @@ app.addEventListener("click", async (e) => {
   if (e.target.id === "deleteAccount") {
     if (!confirm("Delete this account?")) return;
     const id = parseRoute().id;
+    rememberDelete("assets", id);
     await deleteAsset(id);
     await afterSave("#/");
     return;
@@ -1599,6 +1726,7 @@ app.addEventListener("click", async (e) => {
     const routeNow = parseRoute();
     const row = await getTransaction(routeNow.id);
     if (row?.effect?.changes) await applyChanges(row.effect.changes.map((c) => ({ id: c.id, delta: -c.delta })));
+    rememberDelete("transactions", routeNow.id);
     await deleteTransaction(routeNow.id);
     await afterSave(routeNow.accountId ? `#/account/${routeNow.accountId}` : "#/");
     return;
@@ -1707,6 +1835,22 @@ app.addEventListener("input", (e) => {
 
 app.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (e.target.matches("[data-sync-form]")) {
+    await signIn(e.target);
+    return;
+  }
+  if (e.target.matches("[data-sync-password-form]")) {
+    const currentPassword = e.target.querySelector("[data-sync-current]")?.value || "";
+    const newPassword = e.target.querySelector("[data-sync-next]")?.value || "";
+    try {
+      await changePassword(currentPassword, newPassword);
+      syncMessage = "Password updated. Sign in again on your other devices.";
+    } catch (err) {
+      syncMessage = err.message || String(err);
+    }
+    await route();
+    return;
+  }
   if (e.target.id === "accountForm") {
     const data = formData(e.target);
     const existing = parseRoute().id ? await getAsset(parseRoute().id) : null;
@@ -1798,10 +1942,17 @@ async function boot() {
     return;
   }
   refreshRates().catch(() => {});
+  if (isSyncEnabled()) finishSync().catch((err) => console.warn("cloud sync skipped", err));
 }
 
 boot();
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js");
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (refreshing) return;
+    refreshing = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
 }

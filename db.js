@@ -249,11 +249,11 @@ export async function getSettings() {
   };
 }
 
-export async function saveSettings(settings) {
+export async function saveSettings(settings, { preserveUpdatedAt = false } = {}) {
   return put("settings", {
     id: "app",
     ...settings,
-    updatedAt: settings.updatedAt || new Date().toISOString(),
+    updatedAt: preserveUpdatedAt && settings.updatedAt ? settings.updatedAt : new Date().toISOString(),
   });
 }
 

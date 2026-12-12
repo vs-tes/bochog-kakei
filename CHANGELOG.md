@@ -1,5 +1,9 @@
 # Changelog
 
+## v26 — 2026-12-12
+
+- Redraw the piggy-bank icon so the ear, snout, legs, and curly tail read clearly as a pig.
+
 ## v25 — 2026-12-12
 
 - Replace the plain Yen icon with a yellow piggy-bank icon featuring a Yen mark.

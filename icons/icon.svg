@@ -1,16 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bochog Kakei">
   <rect width="512" height="512" fill="#ffb400"/>
-  <g transform="translate(28 36)">
-    <ellipse cx="300" cy="300" rx="190" ry="140" fill="#e5a200"/>
-    <path fill="#fff6df" d="M120 210c0-70 55-120 130-120 18 0 35 3 50 10 8-22 28-36 52-36 20 0 30 14 30 30 0 8-2 14-6 20 40 22 66 62 66 110 0 78-70 140-160 140-28 0-54-6-76-18-18 22-46 36-78 36-40 0-58-28-40-58-40-22-68-62-68-114z"/>
-    <circle cx="150" cy="200" r="14" fill="#4a4a4a"/>
-    <circle cx="154" cy="196" r="4" fill="#fff6df"/>
-    <ellipse cx="95" cy="220" rx="34" ry="22" fill="#fff6df"/>
-    <circle cx="72" cy="214" r="6" fill="#e8d9b0"/>
-    <circle cx="72" cy="228" r="6" fill="#e8d9b0"/>
-    <circle cx="360" cy="150" r="18" fill="#fff6df"/>
-    <rect x="150" y="320" width="36" height="48" rx="10" fill="#fff6df"/>
-    <rect x="230" y="320" width="36" height="48" rx="10" fill="#fff6df"/>
-    <text x="230" y="255" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="140" font-weight="700" fill="#8b6914">¥</text>
+  <g>
+    <ellipse cx="300" cy="330" rx="200" ry="150" fill="#e09800" opacity="0.55"/>
+    <path fill="#fff6df" d="M96 250c12-70 78-118 156-118 14 0 28 2 40 6 10-28 36-46 66-46 26 0 40 18 34 42 48 24 80 72 80 128 0 86-78 150-178 150-34 0-66-8-92-22-16 26-48 42-84 42-44 0-62-34-40-64-44-24-74-70-74-118 0-8 1-16 2-24z"/>
+    <ellipse cx="78" cy="248" rx="42" ry="30" fill="#fff6df"/>
+    <circle cx="58" cy="238" r="6" fill="#c9b88a"/>
+    <circle cx="58" cy="258" r="6" fill="#c9b88a"/>
+    <path fill="#fff6df" d="M300 92c28-34 70-18 62 22-8 10-20 16-34 18z"/>
+    <circle cx="340" cy="150" r="20" fill="#fff6df"/>
+    <circle cx="168" cy="220" r="14" fill="#4a4a4a"/>
+    <circle cx="172" cy="216" r="4" fill="#fff6df"/>
+    <rect x="168" y="340" width="40" height="54" rx="12" fill="#fff6df"/>
+    <rect x="250" y="340" width="40" height="54" rx="12" fill="#fff6df"/>
+    <text x="248" y="280" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="150" font-weight="700" fill="#8b6914">¥</text>
   </g>
 </svg>

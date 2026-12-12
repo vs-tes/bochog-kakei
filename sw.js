@@ -1,9 +1,9 @@
-const CACHE = "bochog-kakei-v25";
+const CACHE = "bochog-kakei-v26";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=25",
-  "./app.js?v=25",
+  "./styles.css?v=26",
+  "./app.js?v=26",
   "./db.js",
   "./debits.js",
   "./export.js",

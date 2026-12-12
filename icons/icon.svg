@@ -1,4 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bochog Kakei">
-  <rect width="512" height="512" rx="112" fill="#1e4d8c"/>
-  <text x="256" y="336" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="320" font-weight="700" fill="#f4f8fc">¥</text>
+  <rect width="512" height="512" fill="#ffb400"/>
+  <g transform="translate(28 36)">
+    <ellipse cx="300" cy="300" rx="190" ry="140" fill="#e5a200"/>
+    <path fill="#fff6df" d="M120 210c0-70 55-120 130-120 18 0 35 3 50 10 8-22 28-36 52-36 20 0 30 14 30 30 0 8-2 14-6 20 40 22 66 62 66 110 0 78-70 140-160 140-28 0-54-6-76-18-18 22-46 36-78 36-40 0-58-28-40-58-40-22-68-62-68-114z"/>
+    <circle cx="150" cy="200" r="14" fill="#4a4a4a"/>
+    <circle cx="154" cy="196" r="4" fill="#fff6df"/>
+    <ellipse cx="95" cy="220" rx="34" ry="22" fill="#fff6df"/>
+    <circle cx="72" cy="214" r="6" fill="#e8d9b0"/>
+    <circle cx="72" cy="228" r="6" fill="#e8d9b0"/>
+    <circle cx="360" cy="150" r="18" fill="#fff6df"/>
+    <rect x="150" y="320" width="36" height="48" rx="10" fill="#fff6df"/>
+    <rect x="230" y="320" width="36" height="48" rx="10" fill="#fff6df"/>
+    <text x="230" y="255" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="140" font-weight="700" fill="#8b6914">¥</text>
+  </g>
 </svg>

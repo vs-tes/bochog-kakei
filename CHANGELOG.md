@@ -1,5 +1,9 @@
 # Changelog
 
+## v25 — 2026-12-12
+
+- Replace the plain Yen icon with a yellow piggy-bank icon featuring a Yen mark.
+
 ## v24 — 2026-12-12
 
 - Replace the broken wallet/glyph icons with a clear navy-and-white Yen (¥) app icon set.

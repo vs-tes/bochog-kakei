@@ -1,7 +1,17 @@
 import { DEFAULT_AUTO_DEBITS, DEFAULT_LOW_MARGIN, mergeAutoDebits } from "./debits.js";
 
 const DB_NAME = "bochog-kakei";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+const STORE_NAMES = [
+  "assets",
+  "transactions",
+  "goals",
+  "snapshots",
+  "attachments",
+  "settings",
+  "moneyLogs",
+  "monthlyBudgets",
+];
 
 export const CURRENCIES = ["JPY", "PHP", "USD"];
 
@@ -60,7 +70,7 @@ function openDb() {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
-      for (const name of ["assets", "transactions", "goals", "snapshots", "attachments", "settings"]) {
+      for (const name of STORE_NAMES) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name, { keyPath: "id" });
         }
@@ -151,6 +161,13 @@ export async function deleteTransaction(id) {
 export const listGoals = () => all("goals");
 export const saveGoal = (row) => put("goals", row);
 export const deleteGoal = (id) => remove("goals", id);
+
+export const listMoneyLogs = () => all("moneyLogs");
+export const saveMoneyLog = (row) => put("moneyLogs", row);
+export const deleteMoneyLog = (id) => remove("moneyLogs", id);
+
+export const getMonthlyBudget = (id) => one("monthlyBudgets", id);
+export const saveMonthlyBudget = (row) => put("monthlyBudgets", row);
 
 export const listSnapshots = () => all("snapshots");
 export const saveSnapshot = (row) => put("snapshots", row);
@@ -249,11 +266,11 @@ export async function getSettings() {
   };
 }
 
-export async function saveSettings(settings) {
+export async function saveSettings(settings, { preserveUpdatedAt = false } = {}) {
   return put("settings", {
     id: "app",
     ...settings,
-    updatedAt: settings.updatedAt || new Date().toISOString(),
+    updatedAt: preserveUpdatedAt && settings.updatedAt ? settings.updatedAt : new Date().toISOString(),
   });
 }
 

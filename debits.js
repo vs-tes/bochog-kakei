@@ -151,6 +151,10 @@ export function fundingStatus(available, upcoming, lowMargin = DEFAULT_LOW_MARGI
   return { id: "ok", label: "Sufficient", icon: "✅" };
 }
 
+function sameDay(a, b) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
 export function bankFunding({
   assets,
   autoDebits,
@@ -159,13 +163,12 @@ export function bankFunding({
   dueAmount,
   convertToDefault,
   lowMargin = DEFAULT_LOW_MARGIN,
-  windowDays = UPCOMING_WINDOW_DAYS,
 }) {
   return banks.map((bank) => {
     const account = findBankAccount(assets, bank);
     const current = account ? convertToDefault(dueAmount(account), account.currency) : 0;
-    const items = (autoDebits || [])
-      .filter((row) => row.enabled !== false && row.bankId === bank.id && isDueWithinDays(row.debitDay, now, windowDays))
+    const candidates = (autoDebits || [])
+      .filter((row) => row.enabled !== false && row.bankId === bank.id)
       .map((row) => {
         const amount = resolveDebitAmount(row, assets, dueAmount, convertToDefault);
         const source = Number(row.amount) > 0 ? null : findPayorAccount(assets, row);
@@ -179,6 +182,8 @@ export function bankFunding({
         };
       })
       .sort((a, b) => a.dueDate - b.dueDate);
+    const nearest = candidates[0]?.dueDate || null;
+    const items = nearest ? candidates.filter((row) => sameDay(row.dueDate, nearest)) : [];
     const upcoming = items.reduce((sum, row) => sum + row.resolvedAmount, 0);
     const available = current - upcoming;
     return {
@@ -188,6 +193,7 @@ export function bankFunding({
       upcoming,
       available,
       items,
+      nearestDueDate: nearest,
       status: fundingStatus(available, upcoming, lowMargin),
     };
   });

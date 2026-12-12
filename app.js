@@ -2,30 +2,35 @@ import {
   CURRENCIES,
   DEFAULT_SETTINGS,
   deleteAsset,
+  deleteMoneyLog,
   deleteTransaction,
   exportAll,
   getAsset,
+  getMonthlyBudget,
   getSettings,
   getTransaction,
   importAll,
   latestAutoBackup,
   listAssets,
+  listMoneyLogs,
   listTransactions,
   saveAsset,
   saveAutoBackup,
+  saveMoneyLog,
+  saveMonthlyBudget,
   saveSettings,
   saveTransaction,
   wipeSnapshots,
 } from "./db.js";
 import { downloadFile, printReport, toCsv, toExcelXml } from "./export.js";
+import { BANKS, DEFAULT_AUTO_DEBITS, bankFunding, clampDay, normalizeDebit } from "./debits.js";
 import {
-  BANKS,
-  DEFAULT_AUTO_DEBITS,
-  UPCOMING_WINDOW_DAYS,
-  bankFunding,
-  clampDay,
-  normalizeDebit,
-} from "./debits.js";
+  BUDGET_CATEGORIES,
+  EXPENSE_CATEGORY_TREE,
+  INCOME_CATEGORIES,
+  METHOD_ACCOUNTS,
+  PAYMENT_METHODS,
+} from "./money-tracker-data.js";
 const app = document.getElementById("app");
 const TX_TYPES = [
   { id: "payment", label: "Payment", sign: "−" },
@@ -66,6 +71,8 @@ function currentMonth() {
 
 const ui = {
   month: currentMonth(),
+  budgetMonth: currentMonth(),
+  moneyKind: "expense",
   txType: "all",
   txQuery: "",
   reportKind: "expense",
@@ -126,6 +133,8 @@ function parseRoute() {
   if (a === "activity" && b) return { name: "tx-form", id: b, accountId: null };
   if (a === "activity" || a === "report") return { name: "banks" };
   if (a === "banks" || a === "balance" || a === "funding") return { name: "banks" };
+  if (a === "money") return { name: "money" };
+  if (a === "budget") return { name: "budget" };
   if (a === "settings") return { name: "settings" };
   return { name: "accounts" };
 }
@@ -435,6 +444,8 @@ function tabbar(active) {
   const items = [
     ["#/", "Accounts", "accounts"],
     ["#/banks", "Balance", "banks"],
+    ["#/money", "Money tracker", "money"],
+    ["#/budget", "Monthly Budget", "budget"],
     ["#/settings", "Settings", "settings"],
   ];
   return `<nav class="tabbar">${items
@@ -724,12 +735,19 @@ async function renderBankBalance() {
     },
     { current: 0, upcoming: 0, available: 0 }
   );
+  const nearestDates = rows
+    .map((row) => row.nearestDueDate)
+    .filter(Boolean)
+    .sort((a, b) => a - b);
+  const nearestHint = nearestDates.length
+    ? `Each bank subtracts only its nearest upcoming debit date (earliest today: ${formatDueDate(nearestDates[0])}).`
+    : "No upcoming auto-debits scheduled.";
   app.innerHTML = shell(
     "banks",
     `
     <header class="top">
       <div>
-        <p class="eyebrow">Auto-debits due in the next ${UPCOMING_WINDOW_DAYS} days</p>
+        <p class="eyebrow">Nearest upcoming auto-debit per bank</p>
         <h1>Bank Balance</h1>
       </div>
     </header>
@@ -748,8 +766,8 @@ async function renderBankBalance() {
           <strong class="amount ${totals.available < 0 ? "out" : "in"}">${formatSignedMoney(totals.available)}</strong>
         </div>
       </div>
-      <p class="hint">Showing obligations due within the next ${UPCOMING_WINDOW_DAYS} days (${formatDueDate(now)} – ${formatDueDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + UPCOMING_WINDOW_DAYS))}).</p>
-      <p class="hint">Available = current bank balance − upcoming debits due within the next ${UPCOMING_WINDOW_DAYS} days.</p>
+      <p class="hint">${nearestHint}</p>
+      <p class="hint">Available = current bank balance − debits on that bank’s nearest debit date only.</p>
     </section>
     <div class="fund-table-wrap">
       <table class="fund-table">
@@ -806,12 +824,240 @@ async function renderBankBalance() {
                 </li>`
                   )
                   .join("")}</ul>`
-              : `<p class="hint">No auto-debits due in the next ${UPCOMING_WINDOW_DAYS} days.</p>`
+              : `<p class="hint">No upcoming auto-debit for this bank.</p>`
           }
         </section>`;
       })
       .join("")}
     <p class="hint">Amounts of 0 use the matching card, loan, or insurance balance. Set an amount in Settings to override.</p>
+  `
+  );
+}
+
+function moneyCategoryOptions(kind, selected = "") {
+  const names = kind === "income" ? INCOME_CATEGORIES : Object.keys(EXPENSE_CATEGORY_TREE);
+  return names
+    .map((name) => `<option value="${escapeAttr(name)}" ${selected === name ? "selected" : ""}>${escapeHtml(name)}</option>`)
+    .join("");
+}
+
+function moneySubcategoryOptions(kind, category, selected = "") {
+  if (kind === "income") {
+    return `<option value="">—</option>`;
+  }
+  const subs = EXPENSE_CATEGORY_TREE[category] || [];
+  const options = [`<option value="">Select…</option>`].concat(
+    subs.map((name) => `<option value="${escapeAttr(name)}" ${selected === name ? "selected" : ""}>${escapeHtml(name)}</option>`)
+  );
+  return options.join("");
+}
+
+function refreshMoneySubcategories() {
+  const form = app.querySelector("#moneyForm");
+  if (!form) return;
+  const kind = form.querySelector("[name=kind]")?.value || "expense";
+  const category = form.querySelector("[name=category]")?.value || "";
+  const sub = form.querySelector("[name=subcategory]");
+  if (!sub) return;
+  const keep = sub.value;
+  sub.innerHTML = moneySubcategoryOptions(kind, category, keep);
+  if (kind === "income") {
+    sub.value = "";
+    sub.disabled = true;
+  } else {
+    sub.disabled = false;
+  }
+}
+
+async function exportMoneyTracker(kind) {
+  const rows = await listMoneyLogs();
+  const stamp = today();
+  if (kind === "income") {
+    const income = rows.filter((row) => row.kind === "income");
+    const headers = ["Date", "Amount", "Source", "Category", "Description"];
+    const body = income.map((row) => [
+      row.date || "",
+      Number(row.amount) || 0,
+      row.payee || "",
+      row.category || "",
+      row.category || "",
+    ]);
+    downloadFile(`bochog-kakei-money-income-${stamp}.csv`, toCsv(headers, body), "text/csv;charset=utf-8");
+    return;
+  }
+  const expenses = rows.filter((row) => row.kind === "expense");
+  const headers = ["Category", "Sub-Category", "Amount", "Payee", "Date", "Payment Method", "Account"];
+  const body = expenses.map((row) => [
+    row.category || "",
+    row.subcategory || "",
+    Number(row.amount) || 0,
+    row.payee || "",
+    row.date || "",
+    row.method || "",
+    row.account || "",
+  ]);
+  downloadFile(`bochog-kakei-money-expenses-${stamp}.csv`, toCsv(headers, body), "text/csv;charset=utf-8");
+}
+
+async function persistBudgetField(category, field, value) {
+  const month = ui.budgetMonth || currentMonth();
+  const data = await loadBudgetMonth(month);
+  const entry = { ...(data.categories[category] || { budget: 0, used: 0 }) };
+  entry[field] = Math.max(0, Number(value) || 0);
+  data.categories[category] = entry;
+  await saveMonthlyBudget({
+    id: month,
+    month,
+    categories: data.categories,
+    updatedAt: new Date().toISOString(),
+  });
+  await renderMonthlyBudget();
+}
+
+async function renderMoneyTracker() {
+  const rows = (await listMoneyLogs()).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  const kind = ui.moneyKind === "income" ? "income" : "expense";
+  const firstCategory = kind === "income" ? INCOME_CATEGORIES[0] : Object.keys(EXPENSE_CATEGORY_TREE)[0];
+  app.innerHTML = shell(
+    "money",
+    `
+    <header class="top">
+      <div>
+        <p class="eyebrow">Cash with no receipt</p>
+        <h1>Money tracker</h1>
+      </div>
+    </header>
+    <p class="hint">Private log for cash with no proof (vending machines, festival food, cash gifts). Not linked to accounts, Balance, or Monthly Budget.</p>
+    <div class="chip-row">
+      <button class="chip ${kind === "expense" ? "active" : ""}" type="button" data-money-kind="expense">Expense</button>
+      <button class="chip ${kind === "income" ? "active" : ""}" type="button" data-money-kind="income">Income</button>
+      <button class="chip" type="button" data-money-export="expense">Export expenses</button>
+      <button class="chip" type="button" data-money-export="income">Export income</button>
+    </div>
+    <form class="form" id="moneyForm">
+      <input type="hidden" name="kind" value="${kind}" />
+      <label>Category
+        <select name="category" required>${moneyCategoryOptions(kind, firstCategory)}</select>
+      </label>
+      <label>Sub-category
+        <select name="subcategory" ${kind === "income" ? "disabled" : ""}>${moneySubcategoryOptions(kind, firstCategory)}</select>
+      </label>
+      <label>Amount
+        ${clearable(`<input name="amount" type="number" inputmode="decimal" min="0" step="any" required />`)}
+      </label>
+      <label>Payee
+        ${clearable(`<input name="payee" type="text" placeholder="Store, person, or note" />`)}
+      </label>
+      <label>Date
+        <input name="date" type="date" required value="${today()}" />
+      </label>
+      <label>Method
+        <select name="method">${PAYMENT_METHODS.map((name) => `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`).join("")}</select>
+      </label>
+      <label>Account
+        <select name="account">${METHOD_ACCOUNTS.map((name) => `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`).join("")}</select>
+      </label>
+      <button class="primary" type="submit">Save ${kind === "income" ? "income" : "expense"}</button>
+    </form>
+    <header class="top" style="margin-top:18px">
+      <h2 class="section-title" style="margin:0">Entries</h2>
+    </header>
+    ${
+      rows.length
+        ? rows
+            .map(
+              (row) => `<article class="card compact with-reorder">
+      <div class="card-main" style="cursor:default">
+        <div class="meta">
+          <h3>${escapeHtml(row.category)}${row.subcategory ? ` · ${escapeHtml(row.subcategory)}` : ""}</h3>
+          <p class="when">${prettyDate(row.date)} · ${escapeHtml(row.kind)} · ${escapeHtml(row.payee || "—")} · ${escapeHtml(row.method || "")} · ${escapeHtml(row.account || "")}</p>
+        </div>
+        ${moneyBlock(row.amount, settings.defaultCurrency, row.kind === "income" ? "in" : "out")}
+      </div>
+      <div class="reorder">
+        <button class="danger compact" type="button" data-del-money="${escapeAttr(row.id)}">Delete</button>
+      </div>
+    </article>`
+            )
+            .join("")
+        : `<p class="hint">No money-tracker entries yet.</p>`
+    }
+  `
+  );
+  refreshMoneySubcategories();
+}
+
+function emptyBudgetMap() {
+  return Object.fromEntries(BUDGET_CATEGORIES.map((name) => [name, { budget: 0, used: 0 }]));
+}
+
+async function loadBudgetMonth(month) {
+  const row = await getMonthlyBudget(month);
+  return {
+    id: month,
+    month,
+    categories: { ...emptyBudgetMap(), ...(row?.categories || {}) },
+  };
+}
+
+async function renderMonthlyBudget() {
+  const month = ui.budgetMonth || currentMonth();
+  const data = await loadBudgetMonth(month);
+  let totalBudget = 0;
+  let totalUsed = 0;
+  const cards = BUDGET_CATEGORIES.map((name) => {
+    const entry = data.categories[name] || { budget: 0, used: 0 };
+    const budget = Number(entry.budget) || 0;
+    const used = Number(entry.used) || 0;
+    const remaining = budget - used;
+    totalBudget += budget;
+    totalUsed += used;
+    return `<section class="card">
+      <h2>${escapeHtml(name)}</h2>
+      <div class="form budget-form" data-budget-category="${escapeAttr(name)}">
+        <label>Budget
+          ${clearable(`<input data-budget-field="budget" type="number" inputmode="decimal" min="0" step="any" value="${escapeAttr(budget)}" />`)}
+        </label>
+        <label>Used
+          ${clearable(`<input data-budget-field="used" type="number" inputmode="decimal" min="0" step="any" value="${escapeAttr(used)}" />`)}
+        </label>
+        <p class="hint">Remaining <strong class="amount ${remaining < 0 ? "out" : "in"}">${formatSignedMoney(remaining)}</strong></p>
+      </div>
+    </section>`;
+  }).join("");
+  const totalRemaining = totalBudget - totalUsed;
+  app.innerHTML = shell(
+    "budget",
+    `
+    <header class="top">
+      <div>
+        <p class="eyebrow">Not linked to Money tracker</p>
+        <h1>Monthly Budget</h1>
+      </div>
+    </header>
+    <nav class="month-nav">
+      <button class="icon-btn" id="prevBudgetMonth" type="button">‹</button>
+      <h2>${escapeHtml(monthLabel(month))}</h2>
+      <button class="icon-btn" id="nextBudgetMonth" type="button">›</button>
+    </nav>
+    <section class="hero">
+      <div class="hero-split three">
+        <div>
+          <span>Budget</span>
+          <strong class="amount">${formatMoney(totalBudget)}</strong>
+        </div>
+        <div>
+          <span>Used</span>
+          <strong class="amount out">${formatMoney(totalUsed)}</strong>
+        </div>
+        <div>
+          <span>Remaining</span>
+          <strong class="amount ${totalRemaining < 0 ? "out" : "in"}">${formatSignedMoney(totalRemaining)}</strong>
+        </div>
+      </div>
+      <p class="hint">Set a budget and enter how much you used. Values are saved per month and stay separate from accounts and Money tracker.</p>
+    </section>
+    ${cards}
   `
   );
 }
@@ -1452,6 +1698,8 @@ async function route() {
     if (r.name === "account") return await renderAccount(r.id);
     if (r.name === "account-form") return await renderAccountForm(r.id);
     if (r.name === "banks") return await renderBankBalance();
+    if (r.name === "money") return await renderMoneyTracker();
+    if (r.name === "budget") return await renderMonthlyBudget();
     if (r.name === "tx-form") return await renderTxForm(r.id, r.accountId);
     if (r.name === "settings") return await renderSettings();
     return await renderAccounts();
@@ -1550,6 +1798,34 @@ app.addEventListener("click", async (e) => {
     route();
     return;
   }
+  if (e.target.id === "prevBudgetMonth") {
+    ui.budgetMonth = shiftMonth(ui.budgetMonth || currentMonth(), -1);
+    route();
+    return;
+  }
+  if (e.target.id === "nextBudgetMonth") {
+    ui.budgetMonth = shiftMonth(ui.budgetMonth || currentMonth(), 1);
+    route();
+    return;
+  }
+  const moneyKind = e.target.closest("[data-money-kind]")?.dataset.moneyKind;
+  if (moneyKind) {
+    ui.moneyKind = moneyKind === "income" ? "income" : "expense";
+    await renderMoneyTracker();
+    return;
+  }
+  const moneyExport = e.target.closest("[data-money-export]")?.dataset.moneyExport;
+  if (moneyExport) {
+    await exportMoneyTracker(moneyExport);
+    return;
+  }
+  const delMoney = e.target.closest("[data-del-money]")?.dataset.delMoney;
+  if (delMoney) {
+    if (!confirm("Delete this money-tracker entry?")) return;
+    await deleteMoneyLog(delMoney);
+    await renderMoneyTracker();
+    return;
+  }
   const theme = e.target.closest("[data-theme-pick]")?.dataset.themePick;
   if (theme) {
     applyTheme(theme);
@@ -1624,6 +1900,18 @@ app.addEventListener("click", async (e) => {
 });
 
 app.addEventListener("change", async (e) => {
+  if (e.target.closest("#moneyForm") && (e.target.name === "category" || e.target.name === "kind")) {
+    refreshMoneySubcategories();
+    return;
+  }
+  if (e.target.dataset.budgetField && e.target.closest("[data-budget-category]")) {
+    const category = e.target.closest("[data-budget-category]")?.dataset.budgetCategory;
+    const field = e.target.dataset.budgetField;
+    if (category && (field === "budget" || field === "used")) {
+      await persistBudgetField(category, field, e.target.value);
+    }
+    return;
+  }
   if (e.target.id === "accountType") {
     updateAccountTypeUi();
     return;
@@ -1731,6 +2019,30 @@ app.addEventListener("submit", async (e) => {
       updatedAt: new Date().toISOString(),
     });
     await afterSave(`#/account/${id}`);
+    return;
+  }
+  if (e.target.id === "moneyForm") {
+    const data = formData(e.target);
+    const kind = data.kind === "income" ? "income" : "expense";
+    const amount = Number(data.amount) || 0;
+    if (amount <= 0) {
+      alert("Enter an amount greater than 0.");
+      return;
+    }
+    await saveMoneyLog({
+      id: uid(),
+      kind,
+      category: (data.category || "").trim(),
+      subcategory: kind === "income" ? "" : (data.subcategory || "").trim(),
+      amount,
+      payee: (data.payee || "").trim(),
+      date: data.date || today(),
+      method: data.method || "",
+      account: data.account || "",
+      createdAt: new Date().toISOString(),
+    });
+    ui.moneyKind = kind;
+    await renderMoneyTracker();
     return;
   }
   if (e.target.id === "txForm") {

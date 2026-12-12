@@ -1,5 +1,9 @@
 # Changelog
 
+## v27 — 2026-12-13
+
+- Replace the hand-drawn icon.svg with the piggy-bank PNG so the in-app logo matches the Home Screen icon.
+
 ## v26 — 2026-12-12
 
 - Redraw the piggy-bank icon so the ear, snout, legs, and curly tail read clearly as a pig.

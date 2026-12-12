@@ -457,7 +457,7 @@ function tabbar(active) {
 }
 
 function logo() {
-  return `<img class="logo" src="./icons/icon.svg" alt="" />`;
+  return `<img class="logo" src="./icons/icon-192.png" alt="" />`;
 }
 
 function monthNav() {

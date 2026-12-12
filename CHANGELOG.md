@@ -1,5 +1,9 @@
 # Changelog
 
+## v24 — 2026-12-12
+
+- Replace the broken wallet/glyph icons with a clear navy-and-white Yen (¥) app icon set.
+
 ## v23 — 2026-12-12
 
 - Balance tab now subtracts only each bank’s nearest upcoming auto-debit date (not every debit in a 7-day window).
